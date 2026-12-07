@@ -6,6 +6,12 @@ on:
   push:
     branches:
       - main
+    paths:
+      - 'android/**'
+      - '.github/workflows/main.yml'
+
+permissions:
+  contents: read
 
 jobs:
   build:
@@ -19,66 +25,38 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Install system dependencies
+      - name: Install Android build dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             git zip unzip \
-            python3-pip \
-            python3-venv \
-            build-essential \
-            autoconf \
-            automake \
-            libtool \
-            pkg-config \
-            zlib1g-dev \
-            libncurses5-dev \
-            libncursesw5-dev \
-            libtinfo5 \
-            cmake \
-            libffi-dev \
-            libssl-dev
+            autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev \
+            libncursesw5-dev libtinfo6 \
+            cmake libffi-dev libssl-dev \
+            build-essential
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
       - name: Install Buildozer
         run: |
-          python3 -m pip install --user --upgrade pip
-          python3 -m pip install --user \
-            buildozer \
-            cython==0.29.33
+          python -m pip install --upgrade pip
+          pip install buildozer cython==0.29.33
 
-      - name: Create Android configuration
+      - name: Build BLOCKFALL APK
+        working-directory: android
         run: |
-          cat > buildozer.spec <<'EOF'
-          [app]
-          title = BLOCKFALL
-          package.name = blockfall
-          package.domain = org.violetstudios
-          source.dir = android
-          source.include_exts = py,json,png,jpg,kv
-          version = 1.0.0
-          requirements = python3,kivy
-          orientation = portrait
-          fullscreen = 0
-          android.api = 35
-          android.minapi = 23
-          android.archs = arm64-v8a
-          android.accept_sdk_license = True
-
-          [buildozer]
-          log_level = 2
-          warn_on_root = 1
-          EOF
-
-      - name: Build Android APK
-        run: |
-          export PATH="$HOME/.local/bin:$PATH"
-          buildozer -v android debug
+          buildozer android debug
 
       - name: Upload BLOCKFALL APK
         uses: actions/upload-artifact@v4
         with:
           name: BLOCKFALL-Android-APK
-          path: bin/*.apk
+          path: android/bin/*.apk
           if-no-files-found: error
+          retention-days: 14
