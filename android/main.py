@@ -5,15 +5,18 @@ import random
 
 from kivy.app import App
 from kivy.clock import Clock
-from kivy.metrics import dp, sp
+from kivy.metrics import dp
 from kivy.core.window import Window
-from kivy.graphics import Color, Rectangle, RoundedRectangle, Line
+from kivy.graphics import Color, Rectangle, Line, Ellipse
+from kivy.uix.widget import Widget
 from kivy.uix.boxlayout import BoxLayout
 from kivy.uix.gridlayout import GridLayout
-from kivy.uix.scrollview import ScrollView
-from kivy.uix.widget import Widget
+from kivy.uix.floatlayout import FloatLayout
 from kivy.uix.label import Label
 from kivy.uix.button import Button
+from kivy.uix.screenmanager import ScreenManager, Screen
+from kivy.animation import Animation
+from kivy.properties import NumericProperty
 
 
 # ==========================================================
@@ -21,834 +24,1091 @@ from kivy.uix.button import Button
 # BLOCKFALL - ANDROID EDITION
 # ==========================================================
 
-COLS = 10
-ROWS = 20
+Window.clearcolor = (0.035, 0.035, 0.075, 1)
 
-BACKGROUND = (12/255, 8/255, 25/255, 1)
-PANEL = (25/255, 17/255, 43/255, 1)
-VIOLET = (153/255, 75/255, 245/255, 1)
-LIGHT_PURPLE = (211/255, 174/255, 255/255, 1)
-WHITE = (247/255, 241/255, 255/255, 1)
-GREY = (160/255, 148/255, 180/255, 1)
-CYAN = (75/255, 220/255, 245/255, 1)
-GREEN = (90/255, 225/255, 155/255, 1)
-YELLOW = (255/255, 215/255, 95/255, 1)
-RED = (245/255, 90/255, 110/255, 1)
+COLORS = {
+    "background": (0.035, 0.035, 0.075, 1),
+    "panel": (0.075, 0.075, 0.14, 1),
+    "purple": (0.48, 0.24, 0.95, 1),
+    "light_purple": (0.68, 0.48, 1, 1),
+    "cyan": (0.15, 0.85, 1, 1),
+    "white": (0.95, 0.95, 1, 1),
+    "grey": (0.48, 0.49, 0.60, 1),
+    "red": (1, 0.25, 0.35, 1),
+    "green": (0.20, 0.9, 0.55, 1),
+}
 
 SHAPES = [
-    ([[1, 1, 1, 1]], CYAN),
-    ([[1, 0, 0], [1, 1, 1]], (75/255, 115/255, 245/255, 1)),
-    ([[0, 0, 1], [1, 1, 1]], (245/255, 155/255, 65/255, 1)),
-    ([[1, 1], [1, 1]], YELLOW),
-    ([[0, 1, 1], [1, 1, 0]], GREEN),
-    ([[0, 1, 0], [1, 1, 1]], (180/255, 100/255, 245/255, 1)),
-    ([[1, 1, 0], [0, 1, 1]], RED),
+    ([[1, 1, 1, 1]], (0.1, 0.85, 1, 1)),
+    ([[1, 1], [1, 1]], (1, 0.85, 0.15, 1)),
+    ([[0, 1, 0], [1, 1, 1]], (0.65, 0.3, 1, 1)),
+    ([[1, 0, 0], [1, 1, 1]], (1, 0.45, 0.2, 1)),
+    ([[0, 0, 1], [1, 1, 1]], (0.25, 0.55, 1, 1)),
+    ([[0, 1, 1], [1, 1, 0]], (0.2, 0.9, 0.55, 1)),
+    ([[1, 1, 0], [0, 1, 1]], (1, 0.3, 0.45, 1)),
 ]
 
+BOARD_WIDTH = 10
+BOARD_HEIGHT = 20
 
-def new_board():
-    return [[None for _ in range(COLS)] for _ in range(ROWS)]
 
+# ==========================================================
+# SAVE SYSTEM
+# ==========================================================
 
-def new_piece():
-    shape, color = random.choice(SHAPES)
+def default_progress():
     return {
-        "shape": [row[:] for row in shape],
-        "color": color,
-        "x": COLS // 2 - len(shape[0]) // 2,
-        "y": 0
+        "best_score": 0,
+        "total_lines": 0,
+        "games_played": 0,
+        "best_level": 1,
+        "sound": True,
+        "vibration": True,
     }
 
 
-def rotate_shape(shape):
-    return [list(row) for row in zip(*shape[::-1])]
+# ==========================================================
+# BUTTON DESIGN
+# ==========================================================
+
+def make_button(text, callback, color=None, height=dp(52)):
+    btn = Button(
+        text=text,
+        size_hint_y=None,
+        height=height,
+        background_normal="",
+        background_down="",
+        background_color=color or COLORS["purple"],
+        color=COLORS["white"],
+        font_size=dp(16),
+        bold=True,
+    )
+    btn.bind(on_release=callback)
+    return btn
 
 
-def valid_position(board, piece, dx=0, dy=0, shape=None):
-    shape = shape if shape is not None else piece["shape"]
-
-    for r, row in enumerate(shape):
-        for c, value in enumerate(row):
-            if not value:
-                continue
-
-            x = piece["x"] + c + dx
-            y = piece["y"] + r + dy
-
-            if x < 0 or x >= COLS or y >= ROWS:
-                return False
-
-            if y >= 0 and board[y][x] is not None:
-                return False
-
-    return True
-
-
-def lock_piece(board, piece):
-    for r, row in enumerate(piece["shape"]):
-        for c, value in enumerate(row):
-            if value:
-                x = piece["x"] + c
-                y = piece["y"] + r
-
-                if 0 <= y < ROWS and 0 <= x < COLS:
-                    board[y][x] = piece["color"]
-
-
-def clear_lines(board):
-    kept = [row for row in board if any(cell is None for cell in row)]
-    cleared = ROWS - len(kept)
-
-    return (
-        [[None for _ in range(COLS)] for _ in range(cleared)] + kept,
-        cleared
+def make_label(text, size=18, color=None, height=None):
+    return Label(
+        text=text,
+        font_size=dp(size),
+        color=color or COLORS["white"],
+        size_hint_y=None,
+        height=height or dp(35),
+        halign="center",
+        valign="middle",
     )
 
 
-class BoardView(Widget):
+# ==========================================================
+# GAME BOARD DRAWING
+# ==========================================================
 
-    def __init__(self, **kwargs):
+class GameBoard(Widget):
+
+    def __init__(self, app, **kwargs):
         super().__init__(**kwargs)
-        self.board = new_board()
-        self.piece = new_piece()
-        self.bind(pos=self.draw, size=self.draw)
+        self.app = app
+        self.bind(pos=self.draw_board, size=self.draw_board)
 
-    def set_state(self, board, piece):
-        self.board = board
-        self.piece = piece
-        self.draw()
-
-    def draw(self, *args):
+    def draw_board(self, *args):
         self.canvas.clear()
 
         with self.canvas:
-            Color(*BACKGROUND)
+            Color(0.025, 0.025, 0.055, 1)
             Rectangle(pos=self.pos, size=self.size)
 
             cell = min(
-                (self.width - dp(12)) / COLS,
-                (self.height - dp(12)) / ROWS
+                self.width / BOARD_WIDTH,
+                self.height / BOARD_HEIGHT
             )
 
-            if cell <= 0:
-                return
+            board_w = cell * BOARD_WIDTH
+            board_h = cell * BOARD_HEIGHT
 
-            board_w = cell * COLS
-            board_h = cell * ROWS
+            ox = self.x + (self.width - board_w) / 2
+            oy = self.y + (self.height - board_h) / 2
 
-            x0 = self.x + (self.width - board_w) / 2
-            top = self.y + (self.height + board_h) / 2
-
-            Color(76/255, 52/255, 106/255, 1)
-            RoundedRectangle(
-                pos=(x0-dp(3), top-board_h-dp(3)),
-                size=(board_w+dp(6), board_h+dp(6)),
-                radius=[dp(7)]
+            # Board background
+            Color(0.055, 0.055, 0.10, 1)
+            Rectangle(
+                pos=(ox, oy),
+                size=(board_w, board_h)
             )
 
-            for r in range(ROWS):
-                for c in range(COLS):
+            # Grid
+            Color(0.15, 0.15, 0.23, 1)
 
-                    x = x0 + c * cell
-                    y = top - (r + 1) * cell
+            for x in range(BOARD_WIDTH + 1):
+                Line(
+                    points=[
+                        ox + x * cell, oy,
+                        ox + x * cell, oy + board_h
+                    ],
+                    width=0.6
+                )
 
-                    Color(22/255, 16/255, 35/255, 1)
-                    Line(rectangle=(x, y, cell, cell), width=1)
+            for y in range(BOARD_HEIGHT + 1):
+                Line(
+                    points=[
+                        ox, oy + y * cell,
+                        ox + board_w, oy + y * cell
+                    ],
+                    width=0.6
+                )
 
-                    color = self.board[r][c]
+            # Locked blocks
+            for y in range(BOARD_HEIGHT):
+                for x in range(BOARD_WIDTH):
+                    block = self.app.board[y][x]
 
-                    if color is not None:
-                        Color(*color)
-                        RoundedRectangle(
-                            pos=(x+dp(2), y+dp(2)),
-                            size=(cell-dp(4), cell-dp(4)),
-                            radius=[dp(3)]
+                    if block:
+                        Color(*block)
+                        Rectangle(
+                            pos=(
+                                ox + x * cell + 1,
+                                oy + y * cell + 1
+                            ),
+                            size=(cell - 2, cell - 2)
                         )
 
-            if self.piece:
-                for r, row in enumerate(self.piece["shape"]):
-                    for c, value in enumerate(row):
-                        if value:
-                            x = x0 + (self.piece["x"] + c) * cell
-                            y = top - (self.piece["y"] + r + 1) * cell
+            # Falling block
+            piece = self.app.current_piece
 
-                            if self.piece["y"] + r >= 0:
-                                Color(*self.piece["color"])
-                                RoundedRectangle(
-                                    pos=(x+dp(2), y+dp(2)),
-                                    size=(cell-dp(4), cell-dp(4)),
-                                    radius=[dp(3)]
+            if piece:
+                shape = piece["shape"]
+                color = piece["color"]
+
+                for sy, row in enumerate(shape):
+                    for sx, value in enumerate(row):
+                        if value:
+                            bx = piece["x"] + sx
+                            by = piece["y"] + sy
+
+                            if 0 <= bx < BOARD_WIDTH and 0 <= by < BOARD_HEIGHT:
+                                Color(*color)
+                                Rectangle(
+                                    pos=(
+                                        ox + bx * cell + 1,
+                                        oy + by * cell + 1
+                                    ),
+                                    size=(cell - 2, cell - 2)
                                 )
 
 
-class PreviewView(Widget):
-
-    def __init__(self, **kwargs):
-        super().__init__(**kwargs)
-        self.piece = None
-        self.bind(pos=self.draw, size=self.draw)
-
-    def set_piece(self, piece):
-        self.piece = piece
-        self.draw()
-
-    def draw(self, *args):
-        self.canvas.clear()
-
-        with self.canvas:
-            Color(*PANEL)
-            Rectangle(pos=self.pos, size=self.size)
-
-            if not self.piece:
-                return
-
-            shape = self.piece["shape"]
-            color = self.piece["color"]
-
-            cell = min(
-                self.width / (len(shape[0]) + 1),
-                self.height / (len(shape) + 1)
-            )
-
-            width = len(shape[0]) * cell
-            height = len(shape) * cell
-
-            x0 = self.center_x - width / 2
-            y0 = self.center_y - height / 2
-
-            for r, row in enumerate(shape):
-                for c, value in enumerate(row):
-                    if value:
-                        Color(*color)
-                        RoundedRectangle(
-                            pos=(x0+c*cell, y0+(len(shape)-r-1)*cell),
-                            size=(cell-dp(3), cell-dp(3)),
-                            radius=[dp(3)]
-                        )
-
+# ==========================================================
+# MAIN APPLICATION
+# ==========================================================
 
 class BlockfallApp(App):
 
     def build(self):
-
-        self.title = "BLOCKFALL | VIOLET STUDIOS"
-
-        Window.clearcolor = BACKGROUND
+        self.title = "BLOCKFALL"
 
         self.progress = self.load_progress()
-        self.game = None
 
-        self.root_layout = BoxLayout(
-            orientation="vertical",
-            padding=dp(12),
-            spacing=dp(8)
+        self.board = []
+        self.current_piece = None
+        self.next_piece = None
+
+        self.score = 0
+        self.lines = 0
+        self.level = 1
+
+        self.running = False
+        self.paused = False
+        self.game_over = False
+
+        self.drop_speed = 0.55
+        self.drop_timer = 0
+
+        self.manager = ScreenManager()
+
+        self.create_splash()
+        self.create_menu()
+        self.create_game()
+        self.create_progress_screen()
+        self.create_levels_screen()
+        self.create_options_screen()
+        self.create_help_screen()
+        self.create_gameover_screen()
+
+        self.manager.current = "splash"
+
+        Clock.schedule_once(
+            self.finish_splash, 3.5
         )
 
-        Clock.schedule_interval(self.update_game, 1/60)
-
-        self.show_splash()
-
-        return self.root_layout
+        return self.manager
 
     # ------------------------------------------------------
-    # STORAGE
+    # SAVE AND LOAD
     # ------------------------------------------------------
 
-    def load_progress(self):
-
-        default = {
-            "best_score": 0,
-            "total_lines": 0,
-            "games_played": 0,
-            "best_level": 1
-        }
-
-        path = os.path.join(
+    def save_path(self):
+        return os.path.join(
             self.user_data_dir,
             "blockfall_progress.json"
         )
 
+    def load_progress(self):
+        defaults = default_progress()
+
         try:
+            path = os.path.join(
+                self.user_data_dir,
+                "blockfall_progress.json"
+            )
+
             if os.path.exists(path):
                 with open(path, "r") as file:
                     data = json.load(file)
 
-                default.update(data)
+                defaults.update(data)
 
-        except (OSError, ValueError, TypeError):
+        except Exception:
             pass
 
-        return default
+        return defaults
 
     def save_progress(self):
-
-        path = os.path.join(
-            self.user_data_dir,
-            "blockfall_progress.json"
-        )
-
         try:
-            with open(path, "w") as file:
-                json.dump(self.progress, file, indent=4)
-
-        except OSError:
+            with open(self.save_path(), "w") as file:
+                json.dump(self.progress, file)
+        except Exception:
             pass
 
     # ------------------------------------------------------
-    # UI HELPERS
+    # SPLASH SCREEN
     # ------------------------------------------------------
 
-    def clear_screen(self):
-        self.root_layout.clear_widgets()
+    def create_splash(self):
+        screen = Screen(name="splash")
 
-    def make_label(self, text, size=18, color=WHITE):
-        return Label(
-            text=str(text),
-            font_size=sp(size),
-            color=color,
-            halign="center",
-            valign="middle"
-        )
+        layout = FloatLayout()
 
-    def make_button(self, text, callback, height=48):
-
-        button = Button(
-            text=text,
-            size_hint_y=None,
-            height=dp(height),
-            font_size=sp(15),
+        self.logo_label = Label(
+            text="V",
+            font_size=dp(110),
             bold=True,
-            color=WHITE,
-            background_normal="",
-            background_down="",
-            background_color=PANEL
+            color=COLORS["light_purple"],
+            pos_hint={"center_x": 0.5, "center_y": 0.59},
         )
 
-        button.bind(on_release=callback)
-
-        return button
-
-    def heading(self, title):
-
-        label = self.make_label(title, 30, LIGHT_PURPLE)
-        label.size_hint_y = None
-        label.height = dp(65)
-
-        return label
-
-    def show_splash(self):
-
-        self.clear_screen()
-
-        self.root_layout.add_widget(Widget())
-
-        self.root_layout.add_widget(
-            self.make_label("V", 90, VIOLET)
+        self.studio_label = Label(
+            text="VIOLET",
+            font_size=dp(34),
+            bold=True,
+            color=COLORS["white"],
+            pos_hint={"center_x": 0.5, "center_y": 0.37},
         )
 
-        self.root_layout.add_widget(
-            self.make_label("VIOLET STUDIOS", 24)
+        self.studio_subtitle = Label(
+            text="G A M E S   S T U D I O",
+            font_size=dp(13),
+            color=COLORS["cyan"],
+            pos_hint={"center_x": 0.5, "center_y": 0.31},
         )
 
-        self.root_layout.add_widget(
-            self.make_label("BLOCKFALL", 34, LIGHT_PURPLE)
+        self.splash_tagline = Label(
+            text="Creating games. Inspiring worlds.",
+            font_size=dp(12),
+            color=COLORS["grey"],
+            pos_hint={"center_x": 0.5, "center_y": 0.22},
         )
 
-        self.root_layout.add_widget(
-            self.make_label("Creating games. Inspiring worlds.", 13, GREY)
-        )
+        layout.add_widget(self.logo_label)
+        layout.add_widget(self.studio_label)
+        layout.add_widget(self.studio_subtitle)
+        layout.add_widget(self.splash_tagline)
 
-        self.root_layout.add_widget(Widget())
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
 
-        Clock.schedule_once(lambda dt: self.show_menu(), 2.5)
+        Animation(
+            font_size=dp(125),
+            duration=1.2
+        ).start(self.logo_label)
+
+        Animation(
+            opacity=1,
+            duration=1.5
+        ).start(self.studio_label)
+
+    def finish_splash(self, dt):
+        self.manager.current = "menu"
 
     # ------------------------------------------------------
     # MAIN MENU
     # ------------------------------------------------------
 
-    def show_menu(self):
+    def create_menu(self):
+        screen = Screen(name="menu")
 
-        self.clear_screen()
-
-        self.root_layout.add_widget(
-            self.heading("BLOCKFALL")
-        )
-
-        self.root_layout.add_widget(
-            self.make_label("VIOLET GAME STUDIOS", 13, LIGHT_PURPLE)
-        )
-
-        scroll = ScrollView()
-
-        menu = GridLayout(
-            cols=1,
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=[dp(28), dp(20)],
             spacing=dp(9),
-            padding=dp(8),
-            size_hint_y=None
         )
 
-        menu.bind(minimum_height=menu.setter("height"))
-
-        menu.add_widget(
-            self.make_button("NEW GAME", lambda b: self.start_new_game())
+        layout.add_widget(
+            make_label("VIOLET STUDIOS", 14, COLORS["cyan"])
         )
 
-        continue_button = self.make_button(
-            "CONTINUE",
-            lambda b: self.show_game()
+        layout.add_widget(
+            make_label("BLOCKFALL", 40, COLORS["light_purple"])
         )
 
-        continue_button.disabled = self.game is None
-        menu.add_widget(continue_button)
-
-        menu.add_widget(
-            self.make_button("LEVELS", lambda b: self.show_levels())
+        layout.add_widget(
+            make_label(
+                "THINK. MOVE. CLEAR.",
+                12,
+                COLORS["grey"]
+            )
         )
 
-        menu.add_widget(
-            self.make_button("MY PROGRESS", lambda b: self.show_progress())
-        )
+        layout.add_widget(Widget())
 
-        menu.add_widget(
-            self.make_button("OPTIONS", lambda b: self.show_options())
-        )
+        buttons = [
+            ("NEW GAME", self.start_new_game),
+            ("CONTINUE", self.continue_game),
+            ("LEVELS", self.open_levels),
+            ("MY PROGRESS", self.open_progress),
+            ("OPTIONS", self.open_options),
+            ("HOW TO PLAY", self.open_help),
+        ]
 
-        menu.add_widget(
-            self.make_button("HOW TO PLAY", lambda b: self.show_howto())
-        )
-
-        scroll.add_widget(menu)
-        self.root_layout.add_widget(scroll)
-
-        self.root_layout.add_widget(
-            self.make_label("A VIOLET STUDIOS ORIGINAL", 11, GREY)
-        )
-
-    # ------------------------------------------------------
-    # GAME LOGIC
-    # ------------------------------------------------------
-
-    def reset_game(self):
-
-        return {
-            "board": new_board(),
-            "piece": new_piece(),
-            "next_piece": new_piece(),
-            "score": 0,
-            "lines": 0,
-            "level": 1,
-            "fall_timer": 0,
-            "fall_speed": 0.55
-        }
-
-    def start_new_game(self):
-
-        self.game = self.reset_game()
-
-        self.progress["games_played"] += 1
-        self.save_progress()
-
-        self.show_game()
-
-    def move_piece(self, dx, dy):
-
-        if not self.game:
-            return False
-
-        piece = self.game["piece"]
-
-        if valid_position(self.game["board"], piece, dx, dy):
-
-            piece["x"] += dx
-            piece["y"] += dy
-
-            return True
-
-        return False
-
-    def rotate_piece(self):
-
-        piece = self.game["piece"]
-
-        rotated = rotate_shape(piece["shape"])
-
-        if valid_position(
-            self.game["board"],
-            piece,
-            shape=rotated
-        ):
-            piece["shape"] = rotated
-
-    def place_next_piece(self):
-
-        self.game["piece"] = self.game["next_piece"]
-        self.game["next_piece"] = new_piece()
-
-        if not valid_position(
-            self.game["board"],
-            self.game["piece"]
-        ):
-            self.finish_game()
-
-    def lock_current(self):
-
-        lock_piece(
-            self.game["board"],
-            self.game["piece"]
-        )
-
-        self.game["board"], cleared = clear_lines(
-            self.game["board"]
-        )
-
-        if cleared:
-
-            self.game["lines"] += cleared
-
-            points = [0, 100, 300, 500, 800]
-
-            self.game["score"] += (
-                points[min(cleared, 4)] * self.game["level"]
+        for title, action in buttons:
+            layout.add_widget(
+                make_button(title, action)
             )
 
-            self.game["level"] = (
-                1 + self.game["lines"] // 10
+        layout.add_widget(Widget())
+
+        layout.add_widget(
+            make_label(
+                "VIOLET STUDIOS  •  ANDROID EDITION",
+                10,
+                COLORS["grey"]
             )
-
-            self.game["fall_speed"] = max(
-                0.09,
-                0.55 - (self.game["level"] - 1) * 0.042
-            )
-
-        self.place_next_piece()
-
-    def soft_drop(self):
-
-        if self.move_piece(0, 1):
-            self.game["score"] += 1
-        else:
-            self.lock_current()
-
-        self.refresh_game()
-
-    def hard_drop(self):
-
-        while self.move_piece(0, 1):
-            self.game["score"] += 2
-
-        self.lock_current()
-        self.refresh_game()
-
-    def finish_game(self):
-
-        self.progress["best_score"] = max(
-            self.progress["best_score"],
-            self.game["score"]
         )
 
-        self.progress["total_lines"] += self.game["lines"]
-
-        self.progress["best_level"] = max(
-            self.progress["best_level"],
-            self.game["level"]
-        )
-
-        self.save_progress()
-        self.show_gameover()
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
 
     # ------------------------------------------------------
     # GAME SCREEN
     # ------------------------------------------------------
 
-    def show_game(self):
+    def create_game(self):
+        screen = Screen(name="game")
 
-        if not self.game:
-            self.start_new_game()
-            return
-
-        self.clear_screen()
+        root = BoxLayout(
+            orientation="vertical",
+            padding=dp(10),
+            spacing=dp(7),
+        )
 
         header = BoxLayout(
-            orientation="horizontal",
             size_hint_y=None,
             height=dp(48),
             spacing=dp(5)
         )
 
-        self.score_label = self.make_label("SCORE 0", 14, LIGHT_PURPLE)
-        self.level_label = self.make_label("LEVEL 1", 14, CYAN)
-        self.lines_label = self.make_label("LINES 0", 14, GREY)
+        self.score_label = make_label("SCORE: 0", 15)
+        self.level_label = make_label("LEVEL: 1", 15)
+        self.lines_label = make_label("LINES: 0", 15)
 
         header.add_widget(self.score_label)
         header.add_widget(self.level_label)
         header.add_widget(self.lines_label)
 
-        self.root_layout.add_widget(header)
+        root.add_widget(header)
 
         top_controls = BoxLayout(
-            orientation="horizontal",
             size_hint_y=None,
-            height=dp(42),
+            height=dp(43),
             spacing=dp(8)
         )
 
         top_controls.add_widget(
-            self.make_button("PAUSE", lambda b: self.show_paused(), 40)
+            make_button("PAUSE", self.pause_game, height=dp(42))
         )
 
         top_controls.add_widget(
-            self.make_button("HOME", lambda b: self.show_menu(), 40)
+            make_button("HOME", self.home_from_game, height=dp(42))
         )
 
-        self.root_layout.add_widget(top_controls)
+        root.add_widget(top_controls)
 
-        play_area = BoxLayout(
-            orientation="horizontal",
-            spacing=dp(5)
+        self.game_board = GameBoard(
+            self,
+            size_hint=(1, 1)
         )
 
-        self.board_view = BoardView(size_hint=(0.78, 1))
+        root.add_widget(self.game_board)
 
-        side = BoxLayout(
-            orientation="vertical",
-            size_hint=(0.22, 1),
-            spacing=dp(5)
+        self.next_label = make_label(
+            "NEXT PIECE",
+            13,
+            COLORS["cyan"]
         )
 
-        side.add_widget(
-            self.make_label("NEXT", 14, LIGHT_PURPLE)
+        root.add_widget(self.next_label)
+
+        self.next_preview = make_label(
+            "",
+            16,
+            COLORS["white"],
+            dp(40)
         )
 
-        self.preview = PreviewView(size_hint_y=None, height=dp(105))
-        side.add_widget(self.preview)
-
-        side.add_widget(
-            self.make_label(
-                "Complete rows to score points",
-                11,
-                GREY
-            )
-        )
-
-        play_area.add_widget(self.board_view)
-        play_area.add_widget(side)
-
-        self.root_layout.add_widget(play_area)
+        root.add_widget(self.next_preview)
 
         controls = GridLayout(
-            cols=3,
+            cols=4,
             spacing=dp(6),
             size_hint_y=None,
-            height=dp(112)
+            height=dp(65)
         )
 
-        actions = [
-            ("LEFT", lambda b: self.perform_move(-1, 0)),
-            ("RIGHT", lambda b: self.perform_move(1, 0)),
-            ("ROTATE", lambda b: self.perform_rotate()),
-            ("DOWN", lambda b: self.soft_drop()),
-            ("DROP", lambda b: self.hard_drop()),
-            ("MENU", lambda b: self.show_menu())
+        controls.add_widget(
+            make_button("LEFT", self.move_left, height=dp(60))
+        )
+
+        controls.add_widget(
+            make_button("ROTATE", self.rotate_piece, height=dp(60))
+        )
+
+        controls.add_widget(
+            make_button("RIGHT", self.move_right, height=dp(60))
+        )
+
+        controls.add_widget(
+            make_button("DOWN", self.move_down, height=dp(60))
+        )
+
+        root.add_widget(controls)
+
+        root.add_widget(
+            make_button(
+                "HARD DROP",
+                self.hard_drop,
+                COLORS["cyan"],
+                dp(48)
+            )
+        )
+
+        screen.add_widget(root)
+        self.manager.add_widget(screen)
+
+    # ------------------------------------------------------
+    # GAME INITIALIZATION
+    # ------------------------------------------------------
+
+    def reset_game(self):
+        self.board = [
+            [None for _ in range(BOARD_WIDTH)]
+            for _ in range(BOARD_HEIGHT)
         ]
 
-        for label, callback in actions:
-            controls.add_widget(
-                self.make_button(label, callback, 50)
+        self.score = 0
+        self.lines = 0
+        self.level = 1
+
+        self.drop_speed = 0.55
+        self.drop_timer = 0
+
+        self.running = True
+        self.paused = False
+        self.game_over = False
+
+        self.next_piece = self.create_piece()
+        self.spawn_piece()
+
+        self.progress["games_played"] += 1
+        self.save_progress()
+
+        self.update_game_display()
+
+        Clock.unschedule(self.game_update)
+        Clock.schedule_interval(
+            self.game_update, 1 / 60
+        )
+
+    def create_piece(self):
+        shape, color = random.choice(SHAPES)
+
+        return {
+            "shape": [row[:] for row in shape],
+            "color": color,
+            "x": 3,
+            "y": 0,
+        }
+
+    def spawn_piece(self):
+        self.current_piece = self.next_piece
+        self.current_piece["x"] = 3
+        self.current_piece["y"] = 0
+
+        self.next_piece = self.create_piece()
+
+        self.update_next_preview()
+
+        if self.collision(
+            self.current_piece,
+            0,
+            0
+        ):
+            self.end_game()
+
+    # ------------------------------------------------------
+    # COLLISION DETECTION
+    # ------------------------------------------------------
+
+    def collision(self, piece, dx, dy, shape=None):
+        shape = shape or piece["shape"]
+
+        for sy, row in enumerate(shape):
+            for sx, value in enumerate(row):
+
+                if not value:
+                    continue
+
+                x = piece["x"] + sx + dx
+                y = piece["y"] + sy + dy
+
+                if x < 0 or x >= BOARD_WIDTH:
+                    return True
+
+                if y >= BOARD_HEIGHT:
+                    return True
+
+                if y >= 0 and self.board[y][x]:
+                    return True
+
+        return False
+
+    # ------------------------------------------------------
+    # MOVEMENT
+    # ------------------------------------------------------
+
+    def move_left(self, *args):
+        if self.can_play() and not self.collision(
+            self.current_piece, -1, 0
+        ):
+            self.current_piece["x"] -= 1
+            self.refresh_board()
+
+    def move_right(self, *args):
+        if self.can_play() and not self.collision(
+            self.current_piece, 1, 0
+        ):
+            self.current_piece["x"] += 1
+            self.refresh_board()
+
+    def move_down(self, *args):
+        if not self.can_play():
+            return
+
+        if not self.collision(self.current_piece, 0, 1):
+            self.current_piece["y"] += 1
+            self.score += 1
+        else:
+            self.lock_piece()
+
+        self.update_game_display()
+        self.refresh_board()
+
+    def rotate_piece(self, *args):
+        if not self.can_play():
+            return
+
+        shape = self.current_piece["shape"]
+
+        rotated = [
+            list(row)
+            for row in zip(*shape[::-1])
+        ]
+
+        if not self.collision(
+            self.current_piece, 0, 0, rotated
+        ):
+            self.current_piece["shape"] = rotated
+
+        self.refresh_board()
+
+    def hard_drop(self, *args):
+        if not self.can_play():
+            return
+
+        distance = 0
+
+        while not self.collision(
+            self.current_piece, 0, 1
+        ):
+            self.current_piece["y"] += 1
+            distance += 1
+
+        self.score += distance * 2
+
+        self.lock_piece()
+        self.update_game_display()
+        self.refresh_board()
+
+    # ------------------------------------------------------
+    # LOCKING AND LINE CLEARING
+    # ------------------------------------------------------
+
+    def lock_piece(self):
+        piece = self.current_piece
+
+        if not piece:
+            return
+
+        for sy, row in enumerate(piece["shape"]):
+            for sx, value in enumerate(row):
+
+                if value:
+                    x = piece["x"] + sx
+                    y = piece["y"] + sy
+
+                    if 0 <= y < BOARD_HEIGHT:
+                        self.board[y][x] = piece["color"]
+
+        self.clear_lines()
+
+        if not self.game_over:
+            self.spawn_piece()
+
+        self.update_game_display()
+
+    def clear_lines(self):
+        remaining = [
+            row for row in self.board
+            if any(cell is None for cell in row)
+        ]
+
+        cleared = BOARD_HEIGHT - len(remaining)
+
+        if cleared:
+            for _ in range(cleared):
+                remaining.insert(
+                    0, [None for _ in range(BOARD_WIDTH)]
+                )
+
+            self.board = remaining
+
+            points = {
+                1: 100,
+                2: 300,
+                3: 500,
+                4: 800,
+            }
+
+            self.score += points.get(cleared, 800) * self.level
+            self.lines += cleared
+
+            new_level = (self.lines // 10) + 1
+
+            if new_level > self.level:
+                self.level = new_level
+                self.drop_speed = max(
+                    0.08,
+                    0.55 - (self.level - 1) * 0.045
+                )
+
+    # ------------------------------------------------------
+    # GAME LOOP
+    # ------------------------------------------------------
+
+    def game_update(self, dt):
+        if not self.can_play():
+            return
+
+        self.drop_timer += dt
+
+        if self.drop_timer >= self.drop_speed:
+            self.drop_timer = 0
+
+            if not self.collision(
+                self.current_piece, 0, 1
+            ):
+                self.current_piece["y"] += 1
+            else:
+                self.lock_piece()
+
+            self.refresh_board()
+            self.update_game_display()
+
+    def can_play(self):
+        return (
+            self.running
+            and not self.paused
+            and not self.game_over
+            and self.current_piece is not None
+        )
+
+    # ------------------------------------------------------
+    # DISPLAY UPDATES
+    # ------------------------------------------------------
+
+    def update_game_display(self):
+        self.score_label.text = f"SCORE: {self.score}"
+        self.level_label.text = f"LEVEL: {self.level}"
+        self.lines_label.text = f"LINES: {self.lines}"
+
+    def update_next_preview(self):
+        if not self.next_piece:
+            return
+
+        shape = self.next_piece["shape"]
+
+        text = "\n".join(
+            "".join("■" if cell else " " for cell in row)
+            for row in shape
+        )
+
+        self.next_preview.text = text
+
+    def refresh_board(self):
+        self.game_board.draw_board()
+
+    # ------------------------------------------------------
+    # PAUSE AND HOME
+    # ------------------------------------------------------
+
+    def pause_game(self, *args):
+        if not self.running or self.game_over:
+            return
+
+        self.paused = not self.paused
+
+        if self.paused:
+            self.show_message("GAME PAUSED")
+        else:
+            self.update_game_display()
+
+    def show_message(self, message):
+        self.next_label.text = message
+
+    def home_from_game(self, *args):
+        self.running = False
+        self.paused = False
+
+        Clock.unschedule(self.game_update)
+
+        self.manager.current = "menu"
+
+    # ------------------------------------------------------
+    # GAME OVER
+    # ------------------------------------------------------
+
+    def end_game(self):
+        self.game_over = True
+        self.running = False
+
+        Clock.unschedule(self.game_update)
+
+        self.progress["best_score"] = max(
+            self.progress["best_score"],
+            self.score
+        )
+
+        self.progress["total_lines"] += self.lines
+
+        self.progress["best_level"] = max(
+            self.progress["best_level"],
+            self.level
+        )
+
+        self.save_progress()
+
+        self.final_score_label.text = (
+            f"YOUR SCORE: {self.score}\n"
+            f"LINES CLEARED: {self.lines}\n"
+            f"LEVEL REACHED: {self.level}"
+        )
+
+        self.manager.current = "gameover"
+
+    def create_gameover_screen(self):
+        screen = Screen(name="gameover")
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(30),
+            spacing=dp(15)
+        )
+
+        layout.add_widget(
+            make_label(
+                "GAME OVER",
+                36,
+                COLORS["red"]
             )
-
-        self.root_layout.add_widget(controls)
-
-        self.refresh_game()
-
-    def refresh_game(self):
-
-        if not self.game or not hasattr(self, "board_view"):
-            return
-
-        self.score_label.text = f"SCORE {self.game['score']}"
-        self.level_label.text = f"LEVEL {self.game['level']}"
-        self.lines_label.text = f"LINES {self.game['lines']}"
-
-        self.board_view.set_state(
-            self.game["board"],
-            self.game["piece"]
         )
 
-        self.preview.set_piece(
-            self.game["next_piece"]
+        self.final_score_label = make_label(
+            "",
+            20,
+            COLORS["white"],
+            dp(120)
         )
 
-    def perform_move(self, dx, dy):
-        self.move_piece(dx, dy)
-        self.refresh_game()
+        layout.add_widget(self.final_score_label)
 
-    def perform_rotate(self):
-        self.rotate_piece()
-        self.refresh_game()
+        layout.add_widget(
+            make_button("PLAY AGAIN", self.start_new_game)
+        )
 
-    def update_game(self, dt):
+        layout.add_widget(
+            make_button("MAIN MENU", self.home_from_game)
+        )
 
-        if not self.game:
-            return
-
-        if not self.root_layout.children:
-            return
-
-        if self.game.get("paused", False):
-            return
-
-        if self.game.get("active", False):
-
-            self.game["fall_timer"] += dt
-
-            if self.game["fall_timer"] >= self.game["fall_speed"]:
-
-                self.game["fall_timer"] = 0
-
-                if not self.move_piece(0, 1):
-                    self.lock_current()
-
-                self.refresh_game()
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
 
     # ------------------------------------------------------
-    # PAUSE AND GAME OVER
+    # START AND CONTINUE
     # ------------------------------------------------------
 
-    def show_paused(self):
+    def start_new_game(self, *args):
+        self.reset_game()
+        self.manager.current = "game"
+        self.show_message("NEXT PIECE")
 
-        if not self.game:
-            return
+    def continue_game(self, *args):
+        # Start a new session when no saved active board exists.
+        self.start_new_game()
 
-        self.game["paused"] = True
+    # ------------------------------------------------------
+    # PROGRESS SCREEN
+    # ------------------------------------------------------
 
-        self.clear_screen()
+    def create_progress_screen(self):
+        screen = Screen(name="progress")
 
-        self.root_layout.add_widget(Widget())
-        self.root_layout.add_widget(self.heading("PAUSED"))
-
-        self.root_layout.add_widget(
-            self.make_label("Take your time.", 16, GREY)
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(25),
+            spacing=dp(15)
         )
 
-        self.root_layout.add_widget(
-            self.make_button("RESUME", lambda b: self.resume_game())
-        )
-
-        self.root_layout.add_widget(
-            self.make_button("RESTART", lambda b: self.start_new_game())
-        )
-
-        self.root_layout.add_widget(
-            self.make_button("HOME", lambda b: self.show_menu())
-        )
-
-        self.root_layout.add_widget(Widget())
-
-    def resume_game(self):
-
-        self.game["paused"] = False
-        self.show_game()
-
-    def show_gameover(self):
-
-        if self.game:
-            self.game["active"] = False
-
-        self.clear_screen()
-
-        self.root_layout.add_widget(Widget())
-        self.root_layout.add_widget(self.heading("GAME OVER"))
-
-        self.root_layout.add_widget(
-            self.make_label(
-                f"Final score: {self.game['score']}",
-                22,
-                LIGHT_PURPLE
+        layout.add_widget(
+            make_label(
+                "MY PROGRESS",
+                30,
+                COLORS["light_purple"]
             )
         )
 
-        self.root_layout.add_widget(
-            self.make_button("PLAY AGAIN", lambda b: self.start_new_game())
+        self.progress_info = make_label(
+            "",
+            19,
+            COLORS["white"],
+            dp(190)
         )
 
-        self.root_layout.add_widget(
-            self.make_button("HOME", lambda b: self.show_menu())
+        layout.add_widget(self.progress_info)
+
+        layout.add_widget(
+            make_button("BACK TO MENU", self.back_to_menu)
         )
 
-        self.root_layout.add_widget(Widget())
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
 
-    # ------------------------------------------------------
-    # OTHER MENU PAGES
-    # ------------------------------------------------------
-
-    def show_page(self, title, message):
-
-        self.clear_screen()
-
-        self.root_layout.add_widget(self.heading(title))
-
-        scroll = ScrollView()
-
-        content = self.make_label(message, 16, WHITE)
-        content.size_hint_y = None
-        content.bind(texture_size=content.setter("size"))
-        content.text_size = (Window.width - dp(40), None)
-
-        scroll.add_widget(content)
-
-        self.root_layout.add_widget(scroll)
-
-        self.root_layout.add_widget(
-            self.make_button("BACK", lambda b: self.show_menu())
-        )
-
-    def show_levels(self):
-
-        self.show_page(
-            "LEVELS",
-            "Every 10 cleared lines advances a level.\n\n"
-            "LEVEL 1 - Starting speed\n\n"
-            "LEVEL 2 - Faster falling\n\n"
-            "LEVEL 3 - Greater challenge\n\n"
-            "LEVEL 4 - Advanced challenge\n\n"
-            "LEVEL 5 - Expert challenge\n\n"
-            "The game continues increasing in difficulty."
-        )
-
-    def show_progress(self):
-
-        self.show_page(
-            "MY PROGRESS",
+    def open_progress(self, *args):
+        self.progress_info.text = (
             f"BEST SCORE\n{self.progress['best_score']}\n\n"
             f"TOTAL LINES\n{self.progress['total_lines']}\n\n"
             f"GAMES PLAYED\n{self.progress['games_played']}\n\n"
             f"BEST LEVEL\n{self.progress['best_level']}"
         )
 
-    def show_options(self):
+        self.manager.current = "progress"
 
-        self.show_page(
-            "OPTIONS",
-            "BLOCKFALL AND VIOLET STUDIOS\n\n"
-            "The Android edition uses touchscreen controls.\n\n"
-            "Player progress is stored locally on the device.\n\n"
-            "More settings may be introduced in future updates."
+    # ------------------------------------------------------
+    # LEVELS
+    # ------------------------------------------------------
+
+    def create_levels_screen(self):
+        screen = Screen(name="levels")
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(25),
+            spacing=dp(15)
         )
 
-    def show_howto(self):
-
-        self.show_page(
-            "HOW TO PLAY",
-            "Arrange falling blocks to complete horizontal rows.\n\n"
-            "LEFT - Move left\n\n"
-            "RIGHT - Move right\n\n"
-            "ROTATE - Turn the current block\n\n"
-            "DOWN - Move down faster\n\n"
-            "DROP - Drop the block immediately\n\n"
-            "Complete rows to earn points.\n\n"
-            "Every 10 cleared lines advances your level."
+        layout.add_widget(
+            make_label(
+                "LEVELS",
+                32,
+                COLORS["light_purple"]
+            )
         )
 
+        layout.add_widget(
+            make_label(
+                "Complete 10 lines to advance.\n"
+                "Each new level increases the speed.\n\n"
+                "LEVEL 1  - BEGINNER\n"
+                "LEVEL 2  - GETTING FASTER\n"
+                "LEVEL 3  - CHALLENGING\n"
+                "LEVEL 4+ - EXPERT",
+                17,
+                COLORS["white"],
+                dp(220)
+            )
+        )
+
+        layout.add_widget(
+            make_button("BACK", self.back_to_menu)
+        )
+
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
+
+    def open_levels(self, *args):
+        self.manager.current = "levels"
+
+    # ------------------------------------------------------
+    # OPTIONS
+    # ------------------------------------------------------
+
+    def create_options_screen(self):
+        screen = Screen(name="options")
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(25),
+            spacing=dp(15)
+        )
+
+        layout.add_widget(
+            make_label(
+                "OPTIONS",
+                32,
+                COLORS["light_purple"]
+            )
+        )
+
+        self.sound_button = make_button(
+            "",
+            self.toggle_sound
+        )
+
+        self.vibration_button = make_button(
+            "",
+            self.toggle_vibration
+        )
+
+        layout.add_widget(self.sound_button)
+        layout.add_widget(self.vibration_button)
+
+        layout.add_widget(
+            make_button("BACK TO MENU", self.back_to_menu)
+        )
+
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
+
+        self.refresh_options()
+
+    def refresh_options(self):
+        self.sound_button.text = (
+            "SOUND: ON"
+            if self.progress["sound"]
+            else "SOUND: OFF"
+        )
+
+        self.vibration_button.text = (
+            "VIBRATION: ON"
+            if self.progress["vibration"]
+            else "VIBRATION: OFF"
+        )
+
+    def toggle_sound(self, *args):
+        self.progress["sound"] = not self.progress["sound"]
+        self.refresh_options()
+        self.save_progress()
+
+    def toggle_vibration(self, *args):
+        self.progress["vibration"] = not self.progress["vibration"]
+        self.refresh_options()
+        self.save_progress()
+
+    def open_options(self, *args):
+        self.refresh_options()
+        self.manager.current = "options"
+
+    # ------------------------------------------------------
+    # HOW TO PLAY
+    # ------------------------------------------------------
+
+    def create_help_screen(self):
+        screen = Screen(name="help")
+
+        layout = BoxLayout(
+            orientation="vertical",
+            padding=dp(22),
+            spacing=dp(12)
+        )
+
+        layout.add_widget(
+            make_label(
+                "HOW TO PLAY",
+                30,
+                COLORS["light_purple"]
+            )
+        )
+
+        instructions = (
+            "WELCOME TO BLOCKFALL!\n\n"
+            "1. Move falling blocks using LEFT and RIGHT.\n\n"
+            "2. Use ROTATE to change their direction.\n\n"
+            "3. Use DOWN to move a block faster.\n\n"
+            "4. HARD DROP sends the block down immediately.\n\n"
+            "5. Complete horizontal lines to clear them.\n\n"
+            "6. Earn points and advance through levels.\n\n"
+            "7. Avoid filling the entire board!\n\n"
+            "Good luck!"
+        )
+
+        layout.add_widget(
+            make_label(
+                instructions,
+                15,
+                COLORS["white"],
+                dp(380)
+            )
+        )
+
+        layout.add_widget(
+            make_button("BACK TO MENU", self.back_to_menu)
+        )
+
+        screen.add_widget(layout)
+        self.manager.add_widget(screen)
+
+    def open_help(self, *args):
+        self.manager.current = "help"
+
+    # ------------------------------------------------------
+    # NAVIGATION
+    # ------------------------------------------------------
+
+    def back_to_menu(self, *args):
+        self.manager.current = "menu"
+
+    def on_stop(self):
+        self.save_progress()
+
+
+# ==========================================================
+# RUN BLOCKFALL
+# ==========================================================
 
 if __name__ == "__main__":
     BlockfallApp().run()
