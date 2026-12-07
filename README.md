@@ -1,47 +1,44 @@
 🎮 BLOCKFALL
 
-A VIOLET Games Studio Production
+A Falling-Block Puzzle Game by VIOLET STUDIOS
 
-Welcome to BLOCKFALL, a falling-block puzzle game developed by VIOLET Games Studio.
+"BLOCKFALL Gameplay" (Screenshot_2026-12-07-04-11-00-86_c759c44d10a956b96f85cc66750ff86e.jpg)
 
-BLOCKFALL brings classic block-stacking gameplay together with a clean interface and an engaging gaming experience.
+About the Game
 
-✨ Features
+BLOCKFALL is a falling-block puzzle game developed under Violet Studios. Players arrange descending blocks, complete horizontal lines and aim for the highest possible score.
+
+Features
 
 - Falling-block puzzle gameplay
-- Next-block preview
 - Score tracking
-- Increasing gameplay challenge
-- User-friendly interface
-- Built with Python and Pygame
+- Keyboard and touch-friendly gameplay controls
+- Increasing challenge
+- Custom Violet Studios branding
 
-🎯 Objective
+Developer
 
-Arrange falling blocks to complete horizontal lines, clear space and achieve the highest possible score.
+Violet Game Studios
 
-## 🎮 GAMEPLAY SCREENSHOT
+A division of Violet Studios.
 
-![BLOCKFALL Gameplay](Screenshot_2026-12-07-04-11-00-86_c759c44d10a956b96f85cc66750ff86e.jpg)
-
-🏢 Developer
-
-VIOLET Games Studio
-
-Our vision is to create enjoyable, accessible and innovative games.
-
-🛠️ Technologies
+Technology
 
 - Python
 - Pygame
 
-📌 Project Status
+Project Status
 
-BLOCKFALL is an actively developing game project.
+Under development. Features, improvements and updates are planned.
 
-📜 License
+Future Plans
 
-License information will be added in a future update.
+- Gameplay improvements
+- Additional themes
+- Improved mobile experience
+- New game features
+- Future release builds
 
 ---
 
-© 2026 VIOLET Games Studio. All rights reserved.
+© 2026 Violet Studios. All rights reserved.
