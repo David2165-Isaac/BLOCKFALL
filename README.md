@@ -19,6 +19,10 @@ BLOCKFALL brings classic block-stacking gameplay together with a clean interface
 
 Arrange falling blocks to complete horizontal lines, clear space and achieve the highest possible score.
 
+## 🎮 GAMEPLAY SCREENSHOT
+
+![BLOCKFALL Gameplay](Screenshot_2026-12-07-04-11-00-86_c759c44d10a956b96f85cc66750ff86e.jpg)
+
 🏢 Developer
 
 VIOLET Games Studio
