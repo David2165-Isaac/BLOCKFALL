@@ -2,7 +2,7 @@
 
 A Falling-Block Puzzle Game by VIOLET STUDIOS
 
-"BLOCKFALL Gameplay" (Screenshot_2026-12-07-04-11-00-86_c759c44d10a956b96f85cc66750ff86e.jpg)
+![BLOCKFALL Gameplay](Screenshot_2026-12-07-04-11-00-86_c759c44d10a956b96f85cc66750ff86e.jpg)
 
 About the Game
 
