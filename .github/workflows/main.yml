@@ -13,11 +13,9 @@ on:
 permissions:
   contents: read
 
-env:
-  PYTHONFORANDROID_PREREQUISITES_INSTALL_INTERACTIVE: "0"
-
 jobs:
   build:
+    name: Build BLOCKFALL
     runs-on: ubuntu-22.04
 
     steps:
@@ -30,79 +28,85 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Python 3.11
+      - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Configure Android SDK
-        run: |
-          echo "ANDROIDSDK=$ANDROID_HOME" >> "$GITHUB_ENV"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
-
-          yes | sdkmanager --licenses
-
-          sdkmanager --install \
-            "platform-tools" \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "ndk;25.2.9519653"
-
-          AIDL="$ANDROID_HOME/build-tools/35.0.0/aidl"
-
-          if [ ! -x "$AIDL" ]; then
-            echo "AIDL was not installed correctly."
-            exit 1
-          fi
-
-          echo "AIDL successfully installed."
 
       - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
             git zip unzip \
-            autoconf automake libtool \
-            pkg-config zlib1g-dev \
-            libncurses5-dev libncursesw5-dev \
-            libtinfo5 cmake libffi-dev \
-            libssl-dev build-essential
+            autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev \
+            libncursesw5-dev libtinfo5 \
+            cmake libffi-dev libssl-dev
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;25.2.9519653"
+
+      - name: Accept Android licenses
+        run: |
+          yes | sdkmanager --licenses || true
+
+      - name: Verify Android SDK
+        run: |
+          echo "Checking Android SDK..."
+          echo "ANDROID_HOME=$ANDROID_HOME"
+
+          test -f "$ANDROID_HOME/build-tools/35.0.0/aidl" || {
+            echo "ERROR: AIDL was not found"
+            exit 1
+          }
+
+          echo "AIDL found successfully!"
+          sdkmanager --list_installed
+
+      - name: Set Android NDK environment
+        run: |
+          echo "ANDROIDSDK=$ANDROID_HOME" >> $GITHUB_ENV
+          echo "ANDROIDNDK=$ANDROID_HOME/ndk/25.2.9519653" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> $GITHUB_ENV
 
       - name: Install Buildozer
         run: |
-          python -m pip install --upgrade pip
-          pip install buildozer Cython==0.29.33 virtualenv
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install "Cython==0.29.36"
+          python -m pip install buildozer
 
       - name: Check BLOCKFALL files
         run: |
           test -f android/main.py
           test -f android/buildozer.spec
-          echo "BLOCKFALL files verified."
+          echo "BLOCKFALL files found!"
+
+      - name: Prepare Buildozer
+        run: |
+          mkdir -p ~/.buildozer
+          chmod -R 755 android
 
       - name: Build BLOCKFALL APK
         working-directory: android
         run: |
           yes | buildozer android debug
 
-      - name: Find APK
+      - name: Find generated APK
         run: |
-          APK=$(find android/bin -name "*.apk" -type f | head -n 1)
-
-          if [ -z "$APK" ]; then
-            echo "APK was not generated."
-            exit 1
-          fi
-
-          echo "APK_PATH=$APK" >> "$GITHUB_ENV"
-          echo "Found APK: $APK"
+          find android/bin -name "*.apk" -type f
 
       - name: Upload BLOCKFALL APK
         uses: actions/upload-artifact@v4
         with:
           name: BLOCKFALL-Android-APK
-          path: ${{ env.APK_PATH }}
+          path: android/bin/*.apk
           if-no-files-found: error
           retention-days: 14
