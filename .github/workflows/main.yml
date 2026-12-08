@@ -19,12 +19,12 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup Python 3.11
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Setup Java 17
+      - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -34,26 +34,49 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            git \
-            zip \
-            unzip \
-            openjdk-17-jdk \
-            autoconf \
-            libtool \
-            pkg-config \
-            zlib1g-dev \
-            libncurses5-dev \
-            libncursesw5-dev \
-            cmake \
-            libffi-dev \
-            libssl-dev \
-            libltdl-dev \
-            libtinfo6
+            git zip unzip \
+            autoconf libtool pkg-config \
+            zlib1g-dev libncurses5-dev \
+            libncursesw5-dev libtinfo6 \
+            cmake libffi-dev libssl-dev \
+            libltdl-dev
 
-      - name: Install Buildozer and Cython
+      - name: Install Buildozer
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install buildozer Cython==0.29.36
+
+      - name: Exclude Android preview build-tools
+        run: |
+          python - <<'PY'
+          import re
+          from pathlib import Path
+          import buildozer.targets.android as android
+
+          path = Path(android.__file__)
+          source = path.read_text()
+
+          pattern = re.compile(
+              r"""(?m)^(?P<i>[ \t]*)version = package_name\.split\(['"];['"]\)\[1\]\n(?P=i)build_tools_versions\.append\(parse\(version\)\)"""
+          )
+
+          replacement = (
+              r"\g<i>version = package_name.split(';')[1]\n"
+              r"\g<i>if any(marker in version.lower() for marker in ('rc', 'beta', 'alpha', 'preview')):\n"
+              r"\g<i>    continue\n"
+              r"\g<i>build_tools_versions.append(parse(version))"
+          )
+
+          updated, count = pattern.subn(replacement, source, count=1)
+
+          if count != 1:
+              raise RuntimeError(
+                  "Could not safely update Buildozer's SDK version selection."
+              )
+
+          path.write_text(updated)
+          print("Android preview versions excluded successfully.")
+          PY
 
       - name: Build BLOCKFALL APK
         run: |
