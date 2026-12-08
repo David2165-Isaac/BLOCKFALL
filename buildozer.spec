@@ -1,77 +1,43 @@
+
 [app]
 
-# App name
 title = BLOCKFALL
 package.name = blockfall
-package.domain = org.blockfall
+package.domain = org.violetstudios
 
-# Your main file
 source.dir = .
-source.include_exts = py,png,jpg,kv,atlas,ttf,mp3,wav,json
+source.include_exts = py,png,jpg,jpeg,kv,atlas,ttf,mp3,wav,json
 source.exclude_exts = spec,yml,yaml,md
 
-# Version
-version = 0.1
-version.regex = __version__ = ['"](.*)['"]
-version.filename = %(source.dir)s/main.py
+version = 0.1.0
 
-# What your app needs
 requirements = python3,kivy
 
-# Orientation - change if you want landscape
 orientation = portrait
-
-# Fullscreen?
 fullscreen = 0
 
-# Icon and Presplash - delete these 2 lines if you don't have the files
-# icon.filename = %(source.dir)s/icon.png
-# presplash.filename = %(source.dir)s/presplash.png
+author = Violet Studios
 
-# Author
-author = David
-# If you have email, put it here
-# contact = you@gmail.com
-
-#
-# Android specific
-#
-
-# THIS IS THE FIX - Accept license automatically
 android.accept_sdk_license = True
 
-# API levels - DO NOT use 38, use 36
-android.api = 36
+android.api = 35
 android.minapi = 24
-android.sdk = 36
+
 android.ndk = 28c
-android.build_tools_version = 36.0.0
 
-# Architecture - arm64 is for most modern phones
-android.archs = arm64-v8a,armeabi-v7a
+android.archs = arm64-v8a
 
-# Permissions - add only what you need
-# android.permissions = INTERNET
+android.permissions =
 
-# Keep the app in portrait/landscape as you set above
-android.orientation = portrait
+p4a.bootstrap = sdl2
 
-# Use SDL2 - best for Kivy games
-android.bootstrap = sdl2
-
-# Logcat - to see errors
-android.logcat_filters = *:S python:D
-
-# Allow backup
 android.allow_backup = True
 
-#
-# Buildozer
-#
+android.gradle_dependencies =
+
+android.release_artifact = apk
+
 [buildozer]
 
-# Log level 2 = show everything
 log_level = 2
-
-# Don't warn
 warn_on_root = 1
