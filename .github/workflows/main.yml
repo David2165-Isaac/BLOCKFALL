@@ -13,18 +13,22 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+
+    env:
+      ANDROID_SDK_ROOT: /home/runner/.android/sdk
+      ANDROID_HOME: /home/runner/.android/sdk
 
     steps:
-      - name: Checkout code
+      - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Setup Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
-      - name: Setup Java
+      - name: Setup Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -36,47 +40,39 @@ jobs:
           sudo apt-get install -y \
             git zip unzip \
             autoconf libtool pkg-config \
-            zlib1g-dev libncurses5-dev \
-            libncursesw5-dev libtinfo6 \
-            cmake libffi-dev libssl-dev \
-            libltdl-dev
+            zlib1g-dev \
+            libncurses5-dev \
+            libncursesw5-dev \
+            libtinfo6 \
+            cmake libffi-dev \
+            libssl-dev libltdl-dev
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+        with:
+          cmdline-tools-version: 12266719
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+
+      - name: Prepare SDK for Buildozer
+        run: |
+          mkdir -p "$ANDROID_SDK_ROOT/tools/bin"
+
+          ln -sf \
+            "$ANDROID_SDK_ROOT/cmdline-tools/16.0/bin/sdkmanager" \
+            "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
+
+          echo "Checking Android SDK..."
+
+          test -x "$ANDROID_SDK_ROOT/tools/bin/sdkmanager"
+          test -x "$ANDROID_SDK_ROOT/build-tools/35.0.0/aidl"
+          test -d "$ANDROID_SDK_ROOT/platforms/android-35"
+
+          echo "Stable Android SDK components verified."
 
       - name: Install Buildozer
         run: |
           python -m pip install --upgrade pip setuptools wheel
           python -m pip install buildozer Cython==0.29.36
-
-      - name: Exclude Android preview build-tools
-        run: |
-          python - <<'PY'
-          import re
-          from pathlib import Path
-          import buildozer.targets.android as android
-
-          path = Path(android.__file__)
-          source = path.read_text()
-
-          pattern = re.compile(
-              r"""(?m)^(?P<i>[ \t]*)version = package_name\.split\(['"];['"]\)\[1\]\n(?P=i)build_tools_versions\.append\(parse\(version\)\)"""
-          )
-
-          replacement = (
-              r"\g<i>version = package_name.split(';')[1]\n"
-              r"\g<i>if any(marker in version.lower() for marker in ('rc', 'beta', 'alpha', 'preview')):\n"
-              r"\g<i>    continue\n"
-              r"\g<i>build_tools_versions.append(parse(version))"
-          )
-
-          updated, count = pattern.subn(replacement, source, count=1)
-
-          if count != 1:
-              raise RuntimeError(
-                  "Could not safely update Buildozer's SDK version selection."
-              )
-
-          path.write_text(updated)
-          print("Android preview versions excluded successfully.")
-          PY
 
       - name: Build BLOCKFALL APK
         run: |
