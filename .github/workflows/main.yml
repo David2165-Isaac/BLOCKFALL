@@ -6,32 +6,28 @@ on:
   push:
     branches:
       - main
-    paths:
-      - 'android/**'
-      - '.github/workflows/main.yml'
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build BLOCKFALL APK
     runs-on: ubuntu-22.04
 
     steps:
-      - name: Get BLOCKFALL source code
+      - name: Checkout BLOCKFALL
         uses: actions/checkout@v4
 
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: "17"
 
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
       - name: Install system dependencies
         run: |
@@ -39,61 +35,45 @@ jobs:
           sudo apt-get install -y \
             git zip unzip \
             build-essential \
-            autoconf automake libtool \
+            autoconf libtool \
             pkg-config \
             zlib1g-dev \
             libncurses5-dev \
             libncursesw5-dev \
-            libffi-dev \
-            libssl-dev \
+            libtinfo6 \
             cmake \
-            libltdl-dev
+            libffi-dev \
+            libssl-dev
 
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
-          packages: |
-            platform-tools
-            platforms;android-35
-            build-tools;35.0.0
-            ndk;25.2.9519653
+          packages: ''
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;25.2.9519653"
 
       - name: Accept Android licenses
-        run: yes | sdkmanager --licenses || true
+        run: yes | sdkmanager --licenses
 
-      - name: Verify Android SDK
-        run: |
-          echo "Android SDK: $ANDROID_HOME"
-          adb version
-          sdkmanager --list_installed
-          test -f "$ANDROID_HOME/build-tools/35.0.0/aidl"
-          echo "Android SDK setup successful"
-
-      - name: Install Buildozer
+      - name: Install Python build tools
         run: |
           python -m pip install --upgrade pip
-          python -m pip install Cython==0.29.36
-          python -m pip install buildozer==1.5.0
-
-      - name: Check BLOCKFALL files
-        working-directory: android
-        run: |
-          test -f main.py
-          test -f buildozer.spec
-          echo "BLOCKFALL source files found"
+          pip install buildozer
+          pip install "Cython==0.29.33"
 
       - name: Build BLOCKFALL APK
-        working-directory: android
-        env:
-          ANDROID_HOME: ${{ env.ANDROID_HOME }}
-          ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
           buildozer android debug
 
       - name: Upload BLOCKFALL APK
         uses: actions/upload-artifact@v4
         with:
-          name: BLOCKFALL-Android-APK
-          path: android/bin/*.apk
+          name: BLOCKFALL-APK
+          path: bin/*.apk
           if-no-files-found: error
-          retention-days: 14
