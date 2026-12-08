@@ -30,10 +30,35 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Python
+      - name: Set up Python 3.11
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Configure Android SDK
+        run: |
+          echo "ANDROIDSDK=$ANDROID_HOME" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/25.2.9519653" >> "$GITHUB_ENV"
+
+          yes | sdkmanager --licenses
+
+          sdkmanager --install \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;25.2.9519653"
+
+          AIDL="$ANDROID_HOME/build-tools/35.0.0/aidl"
+
+          if [ ! -x "$AIDL" ]; then
+            echo "AIDL was not installed correctly."
+            exit 1
+          fi
+
+          echo "AIDL successfully installed."
 
       - name: Install system dependencies
         run: |
@@ -51,70 +76,11 @@ jobs:
           python -m pip install --upgrade pip
           pip install buildozer Cython==0.29.33 virtualenv
 
-      - name: Check Android project
+      - name: Check BLOCKFALL files
         run: |
           test -f android/main.py
           test -f android/buildozer.spec
-          echo "BLOCKFALL project files found."
-
-      - name: Clear old Android SDK
-        run: |
-          rm -rf ~/.buildozer
-
-      - name: Initialize Android SDK
-        working-directory: android
-        continue-on-error: true
-        run: |
-          buildozer android debug
-
-      - name: Install Android Build Tools and AIDL
-        run: |
-          set -e
-
-          SDK="$HOME/.buildozer/android/platform/android-sdk"
-          SDKMANAGER="$SDK/tools/bin/sdkmanager"
-
-          if [ ! -f "$SDKMANAGER" ]; then
-            echo "Android SDK Manager was not created."
-            exit 1
-          fi
-
-          chmod +x "$SDKMANAGER"
-
-          yes | "$SDKMANAGER" \
-            --sdk_root="$SDK" --licenses
-
-          BUILD_TOOLS_PACKAGE=$(
-            "$SDKMANAGER" --sdk_root="$SDK" --list |
-            grep -v -E 'rc|preview|alpha|beta' |
-            grep -Eo 'build-tools;[0-9]+(\.[0-9]+)*' |
-            sort -Vu |
-            tail -n 1
-          )
-
-          if [ -z "$BUILD_TOOLS_PACKAGE" ]; then
-            echo "No stable Android Build Tools package found."
-            exit 1
-          fi
-
-          echo "Installing $BUILD_TOOLS_PACKAGE"
-
-          yes | "$SDKMANAGER" \
-            --sdk_root="$SDK" \
-            "$BUILD_TOOLS_PACKAGE" \
-            platform-tools
-
-          VERSION="${BUILD_TOOLS_PACKAGE#build-tools;}"
-
-          AIDL="$SDK/build-tools/$VERSION/aidl"
-
-          if [ ! -x "$AIDL" ]; then
-            echo "AIDL installation failed."
-            exit 1
-          fi
-
-          echo "AIDL successfully installed."
-          "$AIDL" --version || true
+          echo "BLOCKFALL files verified."
 
       - name: Build BLOCKFALL APK
         working-directory: android
