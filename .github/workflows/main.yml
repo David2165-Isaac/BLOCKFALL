@@ -55,11 +55,66 @@ jobs:
         run: |
           test -f android/main.py
           test -f android/buildozer.spec
-          echo "BLOCKFALL Android project files found."
+          echo "BLOCKFALL project files found."
 
-      - name: Clear incomplete Android SDK cache
+      - name: Clear old Android SDK
         run: |
           rm -rf ~/.buildozer
+
+      - name: Initialize Android SDK
+        working-directory: android
+        continue-on-error: true
+        run: |
+          buildozer android debug
+
+      - name: Install Android Build Tools and AIDL
+        run: |
+          set -e
+
+          SDK="$HOME/.buildozer/android/platform/android-sdk"
+          SDKMANAGER="$SDK/tools/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            echo "Android SDK Manager was not created."
+            exit 1
+          fi
+
+          chmod +x "$SDKMANAGER"
+
+          yes | "$SDKMANAGER" \
+            --sdk_root="$SDK" --licenses
+
+          BUILD_TOOLS_PACKAGE=$(
+            "$SDKMANAGER" --sdk_root="$SDK" --list |
+            grep -v -E 'rc|preview|alpha|beta' |
+            grep -Eo 'build-tools;[0-9]+(\.[0-9]+)*' |
+            sort -Vu |
+            tail -n 1
+          )
+
+          if [ -z "$BUILD_TOOLS_PACKAGE" ]; then
+            echo "No stable Android Build Tools package found."
+            exit 1
+          fi
+
+          echo "Installing $BUILD_TOOLS_PACKAGE"
+
+          yes | "$SDKMANAGER" \
+            --sdk_root="$SDK" \
+            "$BUILD_TOOLS_PACKAGE" \
+            platform-tools
+
+          VERSION="${BUILD_TOOLS_PACKAGE#build-tools;}"
+
+          AIDL="$SDK/build-tools/$VERSION/aidl"
+
+          if [ ! -x "$AIDL" ]; then
+            echo "AIDL installation failed."
+            exit 1
+          fi
+
+          echo "AIDL successfully installed."
+          "$AIDL" --version || true
 
       - name: Build BLOCKFALL APK
         working-directory: android
@@ -69,10 +124,12 @@ jobs:
       - name: Find APK
         run: |
           APK=$(find android/bin -name "*.apk" -type f | head -n 1)
+
           if [ -z "$APK" ]; then
             echo "APK was not generated."
             exit 1
           fi
+
           echo "APK_PATH=$APK" >> "$GITHUB_ENV"
           echo "Found APK: $APK"
 
