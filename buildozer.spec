@@ -22,20 +22,19 @@ android.accept_sdk_license = True
 
 android.api = 35
 android.minapi = 24
-
 android.ndk = 28c
 
 android.archs = arm64-v8a
 
-android.permissions =
+android.sdk_path = /home/runner/.android/sdk
+
+android.skip_update = True
 
 p4a.bootstrap = sdl2
+p4a.branch = master
 
 android.allow_backup = True
-
-android.gradle_dependencies =
-
-android.release_artifact = apk
+android.debug_artifact = apk
 
 [buildozer]
 
