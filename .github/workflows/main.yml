@@ -34,22 +34,25 @@ jobs:
           pip install --upgrade pip
           pip install buildozer Cython==0.29.36
 
-      - name: Install AIDL and Build-Tools
+      - name: Find SDK and Install AIDL
         run: |
-          export ANDROID_HOME=$HOME/.android/sdk
-          export ANDROID_SDK_ROOT=$HOME/.android/sdk
-          export PATH=$PATH:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/35.0.0
-          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --sdk_root=$ANDROID_HOME "platform-tools" "platforms;android-35" "build-tools;35.0.0" || yes | $ANDROID_HOME/tools/bin/sdkmanager --sdk_root=$ANDROID_HOME "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-          ls $ANDROID_HOME/build-tools/35.0.0/aidl
-          echo "$ANDROID_HOME/build-tools/35.0.0" >> $GITHUB_PATH
+          echo "ANDROID_HOME is $ANDROID_HOME"
+          ls /usr/local/lib/android/sdk/
+          ls /usr/local/lib/android/sdk/cmdline-tools/ || true
+          SDKMGR=$(find /usr/local/lib/android/sdk -name sdkmanager | head -n 1)
+          echo "Found sdkmanager at $SDKMGR"
+          yes | "$SDKMGR" --sdk_root=/usr/local/lib/android/sdk "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
+          ls /usr/local/lib/android/sdk/build-tools/35.0.0/aidl
+          echo "/usr/local/lib/android/sdk/build-tools/35.0.0" >> $GITHUB_PATH
+          echo "/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
 
       - name: Build APK
         run: |
           buildozer android debug
         env:
           ANDROID_ACCEPT_SDK_LICENSE: "1"
-          ANDROID_SDK_ROOT: /home/runner/.android/sdk
-          ANDROID_HOME: /home/runner/.android/sdk
+          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+          ANDROID_HOME: /usr/local/lib/android/sdk
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
