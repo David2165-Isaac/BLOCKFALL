@@ -9,8 +9,6 @@ source.include_exts = py,png,jpg,kv,atlas,ttf,mp3,wav,json
 source.exclude_exts = spec,yml,yaml,md
 
 version = 0.1
-version.regex = __version__ = ['"](.*)['"]
-version.filename = %(source.dir)s/main.py
 
 requirements = python3,kivy
 
@@ -32,9 +30,11 @@ android.build_tools_version = 35.0.0
 
 android.archs = arm64-v8a,armeabi-v7a
 android.orientation = portrait
-android.bootstrap = sdl2
 android.logcat_filters = *:S python:D
 android.allow_backup = True
+
+# THIS WAS THE FIX - changed from android.bootstrap
+p4a.bootstrap = sdl2
 
 #
 # Buildozer
