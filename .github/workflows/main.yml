@@ -1,61 +1,124 @@
+
+
 name: Build BLOCKFALL APK
 
 on:
   push:
-    branches: [ main ]
+    branches:
+      - main
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
+    name: Build Android APK
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Checkout BLOCKFALL
+        uses: actions/checkout@v7
 
-      - name: Setup Python 3.11
-        uses: actions/setup-python@v5
+      - name: Setup Python
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
       - name: Setup Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
-          distribution: 'temurin'
-          java-version: '17'
+          distribution: temurin
+          java-version: "17"
 
       - name: Install system dependencies
         run: |
-          sudo apt update
-          sudo apt install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses-dev libtinfo6 cmake libffi-dev libssl-dev
+          sudo apt-get update
+          sudo apt-get install -y \
+            git zip unzip \
+            autoconf automake libtool \
+            pkg-config zlib1g-dev \
+            libncurses-dev libtinfo6 \
+            cmake libffi-dev libssl-dev \
+            build-essential
 
-      - name: Install Buildozer and Cython
+      - name: Install Buildozer
         run: |
-          pip install --upgrade pip
-          pip install buildozer Cython==0.29.36
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install \
+            buildozer==1.5.0 \
+            Cython==0.29.36
 
-      - name: Find SDK and Install AIDL
+      - name: Prepare Android SDK
+        shell: bash
         run: |
-          echo "ANDROID_HOME is $ANDROID_HOME"
-          ls /usr/local/lib/android/sdk/
-          ls /usr/local/lib/android/sdk/cmdline-tools/ || true
-          SDKMGR=$(find /usr/local/lib/android/sdk -name sdkmanager | head -n 1)
-          echo "Found sdkmanager at $SDKMGR"
-          yes | "$SDKMGR" --sdk_root=/usr/local/lib/android/sdk "platform-tools" "platforms;android-35" "build-tools;35.0.0" || true
-          ls /usr/local/lib/android/sdk/build-tools/35.0.0/aidl
-          echo "/usr/local/lib/android/sdk/build-tools/35.0.0" >> $GITHUB_PATH
-          echo "/usr/local/lib/android/sdk/platform-tools" >> $GITHUB_PATH
+          set -e
 
-      - name: Build APK
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+
+          echo "Using Android SDK: $SDK_ROOT"
+
+          test -d "$SDK_ROOT/cmdline-tools"
+
+          SDKMANAGER=$(find "$SDK_ROOT/cmdline-tools" \
+            -type f -name sdkmanager | head -n 1)
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "ERROR: Android sdkmanager not found."
+            exit 1
+          fi
+
+          mkdir -p "$SDK_ROOT/tools/bin"
+
+          ln -sf "$SDKMANAGER" \
+            "$SDK_ROOT/tools/bin/sdkmanager"
+
+          yes | "$SDKMANAGER" \
+            --sdk_root="$SDK_ROOT" --licenses || true
+
+          "$SDKMANAGER" \
+            --sdk_root="$SDK_ROOT" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0"
+
+          echo "$SDK_ROOT/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_ROOT/build-tools/35.0.0" >> "$GITHUB_PATH"
+
+          echo "Checking Android Build Tools..."
+
+          test -x "$SDK_ROOT/build-tools/35.0.0/aidl"
+
+          echo "Android Build Tools 35.0.0 installed successfully."
+
+      - name: Verify Android configuration
+        run: |
+          echo "Java version:"
+          java -version
+
+          echo "Python version:"
+          python --version
+
+          echo "Android SDK:"
+          echo "$ANDROID_HOME"
+
+          echo "Checking AIDL:"
+          ls -l "$ANDROID_HOME/build-tools/35.0.0/aidl"
+
+      - name: Build BLOCKFALL APK
         run: |
           buildozer android debug
         env:
           ANDROID_ACCEPT_SDK_LICENSE: "1"
-          ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-          ANDROID_HOME: /usr/local/lib/android/sdk
+          ANDROID_HOME: ${{ env.ANDROID_HOME }}
+          ANDROID_SDK_ROOT: ${{ env.ANDROID_SDK_ROOT }}
 
-      - name: Upload APK
+      - name: Upload BLOCKFALL APK
         uses: actions/upload-artifact@v4
         with:
           name: BLOCKFALL-APK
           path: bin/*.apk
+          if-no-files-found: error
