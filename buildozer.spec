@@ -1,3 +1,4 @@
+
 [app]
 
 title = BLOCKFALL
@@ -15,35 +16,33 @@ requirements = python3,kivy
 orientation = portrait
 fullscreen = 0
 
-author = David
-
-#
-# Android specific
-#
+author = Violet Studios
 
 android.accept_sdk_license = True
 
-# Use p4a. prefix for the new Buildozer
 p4a.bootstrap = sdl2
 p4a.api = 35
 p4a.minapi = 24
 p4a.ndk = 28c
 p4a.build_tools_version = 35.0.0
 
-# Keep old names too
 android.api = 35
 android.minapi = 24
 android.ndk = 28c
 android.build_tools_version = 35.0.0
 
 android.archs = arm64-v8a,armeabi-v7a
-android.orientation = portrait
-android.logcat_filters = *:S python:D
+
+android.sdk_path = /usr/local/lib/android/sdk
+
+android.skip_update = True
+
 android.allow_backup = True
 
-#
-# Buildozer
-#
+android.orientation = portrait
+
+android.logcat_filters = *:S python:D
+
 [buildozer]
 
 log_level = 2
