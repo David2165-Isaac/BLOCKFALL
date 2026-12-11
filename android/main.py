@@ -2,11 +2,15 @@
 import os
 import json
 import random
+import math
+import struct
+import wave
 
 from kivy.app import App
 from kivy.clock import Clock
 from kivy.metrics import dp
 from kivy.core.window import Window
+from kivy.core.audio import SoundLoader
 from kivy.graphics import Color, Rectangle, Line, Ellipse
 from kivy.uix.widget import Widget
 from kivy.uix.boxlayout import BoxLayout
@@ -128,14 +132,12 @@ class GameBoard(Widget):
             ox = self.x + (self.width - board_w) / 2
             oy = self.y + (self.height - board_h) / 2
 
-            # Board background
             Color(0.055, 0.055, 0.10, 1)
             Rectangle(
                 pos=(ox, oy),
                 size=(board_w, board_h)
             )
 
-            # Grid
             Color(0.15, 0.15, 0.23, 1)
 
             for x in range(BOARD_WIDTH + 1):
@@ -156,7 +158,6 @@ class GameBoard(Widget):
                     width=0.6
                 )
 
-            # Locked blocks
             for y in range(BOARD_HEIGHT):
                 for x in range(BOARD_WIDTH):
                     block = self.app.board[y][x]
@@ -171,7 +172,6 @@ class GameBoard(Widget):
                             size=(cell - 2, cell - 2)
                         )
 
-            # Falling block
             piece = self.app.current_piece
 
             if piece:
@@ -205,6 +205,9 @@ class BlockfallApp(App):
         self.title = "BLOCKFALL"
 
         self.progress = self.load_progress()
+
+        self.sounds = {}
+        self.init_audio()
 
         self.board = []
         self.current_piece = None
@@ -265,8 +268,8 @@ class BlockfallApp(App):
 
                 defaults.update(data)
 
-        except Exception:
-            pass
+        except Exception as error:
+            print("BLOCKFALL save loading:", error)
 
         return defaults
 
@@ -274,8 +277,114 @@ class BlockfallApp(App):
         try:
             with open(self.save_path(), "w") as file:
                 json.dump(self.progress, file)
-        except Exception:
-            pass
+        except Exception as error:
+            print("BLOCKFALL save error:", error)
+
+    # ------------------------------------------------------
+    # AUDIO SYSTEM
+    # ------------------------------------------------------
+
+    def init_audio(self):
+        self.sounds = {}
+
+        sound_folder = os.path.join(
+            self.user_data_dir,
+            "blockfall_sounds"
+        )
+
+        sound_settings = {
+            "move": (420, 0.07),
+            "rotate": (620, 0.09),
+            "soft_drop": (300, 0.06),
+            "hard_drop": (180, 0.16),
+            "lock": (250, 0.10),
+            "clear": (750, 0.22),
+            "level": (900, 0.30),
+            "gameover": (160, 0.40),
+            "pause": (500, 0.12),
+        }
+
+        try:
+            os.makedirs(sound_folder, exist_ok=True)
+        except Exception as error:
+            print("BLOCKFALL sound folder:", error)
+            return
+
+        for name, settings in sound_settings.items():
+            frequency, duration = settings
+
+            path = os.path.join(
+                sound_folder,
+                name + ".wav"
+            )
+
+            try:
+                if not os.path.exists(path):
+                    self.create_tone(
+                        path,
+                        frequency,
+                        duration
+                    )
+
+                sound = SoundLoader.load(path)
+
+                if sound:
+                    sound.volume = 0.65
+                    self.sounds[name] = sound
+                else:
+                    print("BLOCKFALL could not load sound:", name)
+
+            except Exception as error:
+                print("BLOCKFALL audio loading:", name, error)
+
+    def create_tone(self, path, frequency, duration):
+        sample_rate = 22050
+        sample_count = int(sample_rate * duration)
+
+        with wave.open(path, "wb") as audio_file:
+            audio_file.setnchannels(1)
+            audio_file.setsampwidth(2)
+            audio_file.setframerate(sample_rate)
+
+            frames = bytearray()
+
+            for i in range(sample_count):
+                t = i / sample_rate
+
+                fade_in = min(1.0, t * 25)
+                fade_out = min(1.0, (duration - t) * 12)
+                envelope = fade_in * fade_out
+
+                current_frequency = frequency * (
+                    1.0 + 0.15 * (t / duration)
+                )
+
+                sample = (
+                    math.sin(
+                        2 * math.pi * current_frequency * t
+                    )
+                    * envelope
+                    * 7500
+                )
+
+                frames.extend(
+                    struct.pack("<h", int(sample))
+                )
+
+            audio_file.writeframes(frames)
+
+    def play_sound(self, name):
+        if not self.progress.get("sound", True):
+            return
+
+        sound = self.sounds.get(name)
+
+        if sound:
+            try:
+                sound.stop()
+                sound.play()
+            except Exception as error:
+                print("BLOCKFALL sound playback:", error)
 
     # ------------------------------------------------------
     # SPLASH SCREEN
@@ -597,6 +706,7 @@ class BlockfallApp(App):
             self.current_piece, -1, 0
         ):
             self.current_piece["x"] -= 1
+            self.play_sound("move")
             self.refresh_board()
 
     def move_right(self, *args):
@@ -604,6 +714,7 @@ class BlockfallApp(App):
             self.current_piece, 1, 0
         ):
             self.current_piece["x"] += 1
+            self.play_sound("move")
             self.refresh_board()
 
     def move_down(self, *args):
@@ -613,6 +724,7 @@ class BlockfallApp(App):
         if not self.collision(self.current_piece, 0, 1):
             self.current_piece["y"] += 1
             self.score += 1
+            self.play_sound("soft_drop")
         else:
             self.lock_piece()
 
@@ -634,6 +746,7 @@ class BlockfallApp(App):
             self.current_piece, 0, 0, rotated
         ):
             self.current_piece["shape"] = rotated
+            self.play_sound("rotate")
 
         self.refresh_board()
 
@@ -650,6 +763,7 @@ class BlockfallApp(App):
             distance += 1
 
         self.score += distance * 2
+        self.play_sound("hard_drop")
 
         self.lock_piece()
         self.update_game_display()
@@ -664,6 +778,8 @@ class BlockfallApp(App):
 
         if not piece:
             return
+
+        self.play_sound("lock")
 
         for sy, row in enumerate(piece["shape"]):
             for sx, value in enumerate(row):
@@ -691,6 +807,8 @@ class BlockfallApp(App):
         cleared = BOARD_HEIGHT - len(remaining)
 
         if cleared:
+            self.play_sound("clear")
+
             for _ in range(cleared):
                 remaining.insert(
                     0, [None for _ in range(BOARD_WIDTH)]
@@ -712,6 +830,8 @@ class BlockfallApp(App):
 
             if new_level > self.level:
                 self.level = new_level
+                self.play_sound("level")
+
                 self.drop_speed = max(
                     0.08,
                     0.55 - (self.level - 1) * 0.045
@@ -782,11 +902,13 @@ class BlockfallApp(App):
             return
 
         self.paused = not self.paused
+        self.play_sound("pause")
 
         if self.paused:
             self.show_message("GAME PAUSED")
         else:
             self.update_game_display()
+            self.show_message("NEXT PIECE")
 
     def show_message(self, message):
         self.next_label.text = message
@@ -806,6 +928,8 @@ class BlockfallApp(App):
     def end_game(self):
         self.game_over = True
         self.running = False
+
+        self.play_sound("gameover")
 
         Clock.unschedule(self.game_update)
 
@@ -878,7 +1002,6 @@ class BlockfallApp(App):
         self.show_message("NEXT PIECE")
 
     def continue_game(self, *args):
-        # Start a new session when no saved active board exists.
         self.start_new_game()
 
     # ------------------------------------------------------
